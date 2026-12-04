@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="통역">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#fbfaf7">
 <title>후쿠오카 통역</title>
 <style>
@@ -66,14 +68,37 @@
   #fxPad { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; padding:6px 16px 14px; flex:none; }
   #fxPad button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:16px; padding:15px 0; font-size:24px; font-weight:600; }
   #fxPad button:active, #fxOpts button:active { filter:brightness(.93); }
+
+  #cards, #big { position:fixed; inset:0; background:var(--bg); display:none; flex-direction:column;
+                 padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  #cards { z-index:6; } #big { z-index:7; }
+  #cards.open, #big.open { display:flex; }
+  #cardList { flex:1; min-height:0; overflow-y:auto; padding:0 16px 20px; }
+  #cardList h3 { font-size:13px; color:var(--sub); font-weight:600; margin:18px 2px 8px; }
+  #cardList .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  #cardList .grid button { text-align:left; border:1px solid var(--line); background:var(--card); color:var(--ink);
+                           border-radius:14px; padding:13px 12px; font-size:15px; line-height:1.3; min-height:54px; }
+  #cardList .grid button.mine { border-color:var(--ko); }
+  #cardList .grid button.tel { border-color:var(--ja); }
+  #mineBox { margin-top:22px; border-top:1px solid var(--line); padding-top:14px; font-size:13px; color:var(--sub); line-height:1.5; }
+  #mineBox textarea { width:100%; height:64px; margin-top:8px; border:1px solid var(--line); border-radius:12px; padding:10px; font-size:16px; background:var(--card); }
+  #mineBox button { margin-top:8px; margin-right:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:8px 14px; font-size:14px; }
+  #bigBody { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; justify-content:center; padding:10px 22px; }
+  #bigJa { font-size:clamp(26px, 8vw, 46px); font-weight:700; line-height:1.4; white-space:pre-line; overflow-wrap:anywhere; }
+  #bigJa.long { font-size:clamp(21px, 6vw, 32px); }
+  #bigKo { margin-top:18px; font-size:16px; color:var(--sub); line-height:1.5; white-space:pre-line; }
+  #bigBtns { display:flex; gap:10px; padding:8px 16px 16px; flex:none; }
+  #bigBtns > * { flex:1; text-align:center; border:0; border-radius:16px; padding:17px 4px; font-size:17px; font-weight:700; color:#fff; text-decoration:none; }
+  #bigSpeak { background:var(--ko); } #bigCall { background:var(--ja); } #bigClose { background:var(--ink); }
 </style>
 </head>
 <body>
 
 <header>
   <b>후쿠오카 통역</b>
+  <button id="cardOpen">🪪 카드</button>
   <button id="fxOpen">💴 환율</button>
-  <button id="speakToggle" aria-pressed="true">🔊 읽어 주기</button>
+  <button id="speakToggle" aria-pressed="true">🔊 소리</button>
 </header>
 
 <section id="stage">
@@ -117,6 +142,26 @@
     <button id="fxClear">지우기</button>
   </div>
   <div id="fxPad"></div>
+</section>
+
+<section id="cards" aria-label="보여 주기 카드">
+  <header>
+    <b>보여 주기 카드</b>
+    <button id="cardClose">✕ 통역으로</button>
+  </header>
+  <div id="cardList"></div>
+</section>
+
+<section id="big">
+  <div id="bigBody">
+    <div id="bigJa"></div>
+    <div id="bigKo"></div>
+  </div>
+  <div id="bigBtns">
+    <button id="bigSpeak">🔊 읽기</button>
+    <a id="bigCall">📞 전화</a>
+    <button id="bigClose">✕ 닫기</button>
+  </div>
 </section>
 
 <script>
@@ -267,6 +312,124 @@ for (const [ko, ja] of CHIPS) {
     show({ who: "상대에게 보여 주세요", cls: "ja", main: ja, heard: ko }); speak(ja, "ja"); };
   $("chips").append(b);
 }
+
+// ───── 보여 주기 카드 ─────
+// 누구에게나 같은 카드는 여기에 둔다. 숙소와 예약처럼 내 여행에만 해당하는 카드는
+// 이 파일에 넣지 않고 폰에만 저장한다(이 페이지는 공개 주소라서).
+const PUBLIC_CARDS = [
+  ["식당에서", [
+    { t: "한국어 메뉴 있나요", ja: "韓国語か英語のメニューはありますか。" },
+    { t: "와사비 빼 주세요", ja: "わさび抜きでお願いします。" },
+    { t: "밥은 적게 주세요", ja: "ご飯(シャリ)を少なめにしていただけますか。", ko: "밥(초밥의 밥)을 적게 해 주실 수 있나요" },
+    { t: "이건 어떻게 먹나요", ja: "これはどうやって食べますか。" },
+    { t: "사진 찍어도 되나요", ja: "写真を撮ってもいいですか。" },
+    { t: "카드로 계산돼요?", ja: "クレジットカードは使えますか。" },
+    { t: "따로 계산해 주세요", ja: "お会計は別々でお願いします。" },
+    { t: "영수증 주세요", ja: "領収書をください。" },
+  ]],
+  ["숙소에서", [
+    { t: "체크인 전 짐 맡기기", ja: "チェックインまで荷物を預かっていただけますか。", ko: "체크인 때까지 짐을 맡아 주실 수 있나요" },
+    { t: "체크아웃 뒤 짐 맡기기", ja: "チェックアウトの後、荷物を預かっていただけますか。", ko: "체크아웃한 뒤에 짐을 맡아 주실 수 있나요" },
+    { t: "택시 불러 주세요", ja: "タクシーを1台呼んでいただけますか。" },
+    { t: "수건 더 주세요", ja: "タオルをもう一枚いただけますか。" },
+    { t: "방이 추워요", ja: "部屋が寒いです。暖房の使い方を教えてください。", ko: "방이 추워요. 난방 쓰는 법을 알려 주세요" },
+  ]],
+  ["역과 버스", [
+    { t: "예약한 표 찾기", ja: "インターネットで予約した切符を受け取りたいです。", ko: "인터넷으로 예약한 승차권을 받고 싶어요" },
+    { t: "어느 승강장인가요", ja: "この列車は何番線から出ますか。", ko: "이 열차는 몇 번 승강장에서 떠나나요 (표를 보여 주며)" },
+    { t: "교통카드 되나요", ja: "ICカードは使えますか。" },
+    { t: "여기서 내리고 싶어요", ja: "ここで降りたいです。着いたら教えていただけますか。", ko: "여기서 내리고 싶어요. 도착하면 알려 주실 수 있나요 (지도를 보여 주며)" },
+    { t: "코인 로커 어디예요", ja: "コインロッカーはどこですか。" },
+  ]],
+  ["급할 때", [
+    { t: "도와주세요", ja: "助けてください。" },
+    { t: "아파요, 병원에", ja: "具合が悪いです。病院に行きたいです。", ko: "몸이 안 좋아요. 병원에 가고 싶어요" },
+    { t: "구급차 불러 주세요", ja: "救急車を呼んでください。" },
+    { t: "여권을 잃어버렸어요", ja: "パスポートをなくしました。交番はどこですか。", ko: "여권을 잃어버렸어요. 파출소가 어디예요" },
+    { t: "지갑을 잃어버렸어요", ja: "財布をなくしました。" },
+    { t: "어머니가 길을 잃었어요", ja: "母とはぐれてしまいました。韓国人で、日本語が話せません。", ko: "어머니와 떨어져 버렸어요. 한국인이고 일본어를 못 해요" },
+    { t: "📞 경찰 110", ja: "110", ko: "일본 경찰", tel: "110" },
+    { t: "📞 구급과 화재 119", ja: "119", ko: "일본 구급차와 소방", tel: "119" },
+    { t: "📞 후쿠오카 총영사관", ja: "+81-92-771-0461", ko: "주후쿠오카 대한민국 총영사관 대표전화 (평일 낮)", tel: "+81927710461" },
+    { t: "📞 영사관 야간 여권 분실", ja: "+81-80-2956-6736", ko: "총영사관 운영시간 외 긴급전화 (여권 분실)", tel: "+818029566736" },
+    { t: "📞 영사관 야간 사건 사고", ja: "+81-80-8588-2806", ko: "총영사관 운영시간 외 긴급전화 (사건 사고)", tel: "+818085882806" },
+    { t: "📞 영사안전콜센터", ja: "+82-2-3210-0404", ko: "외교부 영사안전콜센터 (24시간)", tel: "+82232100404" },
+  ]],
+];
+
+function b64ToText(b) {
+  const bin = atob(b.replace(/-/g, "+").replace(/_/g, "/"));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+function myCards() { try { return JSON.parse(localStorage.getItem("myCards")) || []; } catch (e) { return []; } }
+
+// 가져오기 코드(또는 JSON)를 받아 폰에 저장한다. 잘못된 코드면 아무것도 바꾸지 않는다.
+function importCards(code) {
+  code = (code || "").trim().replace(/^.*#cards=/, "");
+  let groups;
+  try { groups = JSON.parse(code.startsWith("[") ? code : b64ToText(code)); } catch (e) { return false; }
+  if (!Array.isArray(groups) || !groups.every(g => Array.isArray(g) && typeof g[0] === "string" && Array.isArray(g[1])
+      && g[1].every(c => c && typeof c.t === "string" && typeof c.ja === "string"))) return false;
+  localStorage.setItem("myCards", JSON.stringify(groups));
+  return true;
+}
+
+function openBig(c) {
+  $("bigJa").textContent = c.ja; $("bigJa").className = c.ja.length > 34 ? "long" : "";
+  $("bigKo").textContent = c.ko || c.t.replace(/^📞 /, "");
+  $("bigCall").style.display = c.tel ? "" : "none";
+  if (c.tel) $("bigCall").href = "tel:" + c.tel;
+  $("bigSpeak").style.display = /^[\d+\- ]+$/.test(c.ja) ? "none" : "";
+  $("bigSpeak").onclick = () => { const keep = speakOn; speakOn = true; speak(c.ja, "ja"); speakOn = keep; };
+  $("big").classList.add("open");
+}
+
+function drawCards(note) {
+  const list = $("cardList"); list.textContent = "";
+  const mine = myCards();
+  const add = (title, cards, cls) => {
+    const h = document.createElement("h3"); h.textContent = title;
+    const grid = document.createElement("div"); grid.className = "grid";
+    for (const c of cards) {
+      const b = document.createElement("button");
+      b.textContent = c.t; b.className = c.tel && !cls ? "tel" : cls;
+      b.onclick = () => openBig(c);
+      grid.append(b);
+    }
+    list.append(h, grid);
+  };
+  for (const [title, cards] of mine) add(title, cards, "mine");
+  for (const [title, cards] of PUBLIC_CARDS) add(title, cards, "");
+  const box = document.createElement("div"); box.id = "mineBox";
+  const msg = note || (mine.length
+    ? "내 여행 카드(초록 테두리)는 이 폰에만 저장돼 있어요. 일주일 넘게 이 페이지를 안 열면 아이폰이 지울 수 있으니, 사라졌으면 받은 링크를 다시 누르세요."
+    : "숙소 주소나 예약처럼 내 여행에만 해당하는 카드는 이 폰에만 저장해요. 받은 링크를 누르거나 아래에 코드를 붙여 넣으세요.");
+  const ta = document.createElement("textarea"); ta.placeholder = "가져오기 코드 붙여 넣기";
+  const go = document.createElement("button"); go.textContent = "내 카드 가져오기";
+  go.onclick = () => drawCards(importCards(ta.value) ? "내 카드를 저장했어요." : "코드를 읽지 못했어요. 처음부터 끝까지 복사했는지 확인해 주세요.");
+  box.append(msg, ta, go);
+  if (mine.length) {
+    const del = document.createElement("button"); del.textContent = "내 카드 지우기";
+    del.onclick = () => { if (del.dataset.sure) { localStorage.removeItem("myCards"); drawCards("내 카드를 지웠어요."); } else { del.dataset.sure = 1; del.textContent = "한 번 더 누르면 지워요"; } };
+    box.append(del);
+  }
+  list.append(box);
+}
+
+$("cardOpen").onclick = () => { stopListening(); unlockAudio(); drawCards(); $("cards").classList.add("open"); };
+$("cardClose").onclick = () => $("cards").classList.remove("open");
+$("bigClose").onclick = () => { $("big").classList.remove("open"); if (window.speechSynthesis) speechSynthesis.cancel(); };
+
+// 받은 링크(#cards=...)로 열었으면 바로 저장하고 주소에서 코드를 지운다. # 뒤는 서버로 보내지지 않는다.
+if (location.hash.startsWith("#cards=")) {
+  const ok = importCards(location.hash);
+  history.replaceState(null, "", location.pathname);
+  drawCards(ok ? "내 카드를 저장했어요." : "링크의 코드를 읽지 못했어요. 링크를 다시 받아 주세요.");
+  $("cards").classList.add("open");
+}
+
+// 한 번 열어 둔 뒤로는 인터넷이 없어도 페이지가 열리게 한다.
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 // ───── 환율 계산기 ─────
 // 1엔이 몇 원인지. 받아 온 값은 폰에 저장해 두어 인터넷이 없을 때도 마지막 환율로 계산한다.

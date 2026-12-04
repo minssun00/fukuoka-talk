@@ -1,0 +1,3 @@
+{"name": "후쿠오카 통역", "short_name": "통역", "start_url": "./", "display": "browser",
+ "background_color": "#fbfaf7", "theme_color": "#fbfaf7",
+ "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
