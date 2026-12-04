@@ -17,7 +17,7 @@
          display:flex; flex-direction:column; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); overflow:hidden; }
   header { display:flex; align-items:center; gap:8px; padding:10px 16px 6px; font-size:13px; color:var(--sub); }
   header b { color:var(--ink); font-size:15px; margin-right:auto; }
-  header button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:6px 12px; font-size:13px; }
+  header button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:6px 10px; font-size:13px; white-space:nowrap; }
   header button[aria-pressed="false"] { color:var(--sub); text-decoration:line-through; }
 
   #stage { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; padding:8px 20px; overflow-y:auto; }
@@ -90,15 +90,39 @@
   #bigBtns { display:flex; gap:10px; padding:8px 16px 16px; flex:none; }
   #bigBtns > * { flex:1; text-align:center; border:0; border-radius:16px; padding:17px 4px; font-size:17px; font-weight:700; color:#fff; text-decoration:none; }
   #bigSpeak { background:var(--ko); } #bigCall { background:var(--ja); } #bigClose { background:var(--ink); }
+
+  #st { position:fixed; inset:0; background:var(--bg); display:none; flex-direction:column; z-index:6;
+        padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  #st.open { display:flex; }
+  #stTopics { display:flex; gap:8px; overflow-x:auto; padding:4px 16px 8px; scrollbar-width:none; flex:none; }
+  #stTopics::-webkit-scrollbar { display:none; }
+  #stTopics button { flex:none; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:8px 13px; font-size:14px; }
+  #stTopics button[aria-pressed="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
+  #stCard { flex:1; min-height:0; margin:4px 16px; border:1px solid var(--line); border-radius:22px; background:var(--card);
+            display:flex; flex-direction:column; justify-content:center; padding:20px; overflow-y:auto; text-align:center; }
+  #stFront { font-size:clamp(28px, 9vw, 46px); font-weight:700; line-height:1.35; overflow-wrap:anywhere; }
+  #stFront.long { font-size:clamp(22px, 6.5vw, 32px); }
+  #stKana { margin-top:8px; font-size:17px; color:var(--sub); min-height:1.4em; }
+  #stBack { margin-top:22px; padding-top:18px; border-top:1px dashed var(--line); }
+  #stBack .a { font-size:clamp(22px, 6.5vw, 30px); font-weight:700; color:var(--ko); line-height:1.35; }
+  #stBack .b { margin-top:8px; font-size:17px; color:var(--sub); }
+  #stHint { margin-top:26px; font-size:14px; color:var(--sub); }
+  #stInfo { display:flex; align-items:center; gap:8px; padding:6px 16px 0; font-size:13px; color:var(--sub); flex:none; }
+  #stInfo span { margin-right:auto; }
+  #stInfo button { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:7px 12px; font-size:13px; }
+  #stBtns { display:grid; grid-template-columns:auto 1fr 1fr; gap:10px; padding:8px 16px 16px; flex:none; }
+  #stBtns button { border:0; border-radius:16px; padding:17px 14px; font-size:17px; font-weight:700; color:#fff; }
+  #stSay { background:var(--ink); } #stAgain { background:var(--ja); } #stKnow { background:var(--ko); }
 </style>
 </head>
 <body>
 
 <header>
-  <b>후쿠오카 통역</b>
+  <b>통역</b>
+  <button id="stOpen">📖 공부</button>
   <button id="cardOpen">🪪 카드</button>
   <button id="fxOpen">💴 환율</button>
-  <button id="speakToggle" aria-pressed="true">🔊 소리</button>
+  <button id="speakToggle" aria-pressed="true">🔊</button>
 </header>
 
 <section id="stage">
@@ -150,6 +174,30 @@
     <button id="cardClose">✕ 통역으로</button>
   </header>
   <div id="cardList"></div>
+</section>
+
+<section id="st" aria-label="일본어 공부">
+  <header>
+    <b>일본어 공부</b>
+    <button id="stClose">✕ 통역으로</button>
+  </header>
+  <nav id="stTopics"></nav>
+  <div id="stCard">
+    <div id="stFront"></div>
+    <div id="stKana"></div>
+    <div id="stBack"><div class="a"></div><div class="b"></div></div>
+    <div id="stHint">눌러서 답 보기</div>
+  </div>
+  <div id="stInfo">
+    <span id="stCount"></span>
+    <button id="stDir">일본어 먼저</button>
+    <button id="stReset">처음부터</button>
+  </div>
+  <div id="stBtns">
+    <button id="stSay">🔊</button>
+    <button id="stAgain">다시 볼래요</button>
+    <button id="stKnow">알아요</button>
+  </div>
 </section>
 
 <section id="big">
@@ -430,6 +478,203 @@ if (location.hash.startsWith("#cards=")) {
 
 // 한 번 열어 둔 뒤로는 인터넷이 없어도 페이지가 열리게 한다.
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ───── 일본어 공부 ─────
+// 카드는 [일본어, 읽기(가나), 한글 발음, 뜻]. "알아요" 를 세 번 누르면 익힌 카드가 되고 덜 나온다.
+const DECK = [
+  ["인사와 기본", [
+    ["おはようございます", "", "오하요 고자이마스", "안녕하세요 (아침 인사)"],
+    ["こんにちは", "", "콘니치와", "안녕하세요 (낮 인사)"],
+    ["こんばんは", "", "콘방와", "안녕하세요 (저녁 인사)"],
+    ["ありがとうございます", "", "아리가토 고자이마스", "감사합니다"],
+    ["すみません", "", "스미마셍", "저기요, 죄송합니다"],
+    ["お願いします", "おねがいします", "오네가이시마스", "부탁합니다"],
+    ["はい / いいえ", "", "하이 / 이이에", "네 / 아니요"],
+    ["大丈夫です", "だいじょうぶです", "다이죠부데스", "괜찮아요 (사양할 때도 씀)"],
+    ["わかりました", "", "와카리마시타", "알겠습니다"],
+    ["わかりません", "", "와카리마셍", "모르겠어요"],
+    ["もう一度お願いします", "もういちどおねがいします", "모 이치도 오네가이시마스", "한 번 더 말해 주세요"],
+    ["韓国から来ました", "かんこくからきました", "캉코쿠카라 키마시타", "한국에서 왔어요"],
+    ["いただきます", "", "이타다키마스", "잘 먹겠습니다"],
+    ["ごちそうさまでした", "", "고치소사마데시타", "잘 먹었습니다"]
+  ]],
+  ["맞장구와 감정", [
+    ["おいしい", "", "오이시이", "맛있어요"],
+    ["すごい", "", "스고이", "대단해요"],
+    ["かわいい", "", "카와이이", "귀여워요"],
+    ["きれい", "", "키레이", "예뻐요, 깨끗해요"],
+    ["楽しい", "たのしい", "타노시이", "즐거워요"],
+    ["そうですね", "", "소데스네", "그러네요"],
+    ["本当ですか", "ほんとうですか", "혼토데스카", "정말이에요?"],
+    ["いいですね", "", "이이데스네", "좋네요"],
+    ["ちょっと…", "", "촛토", "좀… (완곡하게 거절할 때)"],
+    ["寒い / 暑い", "さむい / あつい", "사무이 / 아츠이", "추워요 / 더워요"],
+    ["疲れました", "つかれました", "츠카레마시타", "피곤해요"],
+    ["お腹がすきました", "おなかがすきました", "오나카가 스키마시타", "배고파요"]
+  ]],
+  ["숫자와 시간", [
+    ["一、二、三、四、五", "いち、に、さん、よん、ご", "이치 니 산 욘 고", "1 2 3 4 5"],
+    ["六、七、八、九、十", "ろく、なな、はち、きゅう、じゅう", "로쿠 나나 하치 큐 쥬", "6 7 8 9 10"],
+    ["百 / 千 / 一万", "ひゃく / せん / いちまん", "햐쿠 / 센 / 이치만", "백 / 천 / 만"],
+    ["一つ / 二つ / 三つ", "ひとつ / ふたつ / みっつ", "히토츠 / 후타츠 / 밋츠", "한 개 / 두 개 / 세 개"],
+    ["一人 / 二人", "ひとり / ふたり", "히토리 / 후타리", "한 명 / 두 명"],
+    ["いくらですか", "", "이쿠라데스카", "얼마예요"],
+    ["何時ですか", "なんじですか", "난지데스카", "몇 시예요"],
+    ["何時までですか", "なんじまでですか", "난지마데데스카", "몇 시까지예요"],
+    ["今日 / 明日 / 昨日", "きょう / あした / きのう", "쿄 / 아시타 / 키노", "오늘 / 내일 / 어제"],
+    ["朝 / 昼 / 夜", "あさ / ひる / よる", "아사 / 히루 / 요루", "아침 / 낮 / 밤"],
+    ["今 / 後で", "いま / あとで", "이마 / 아토데", "지금 / 나중에"],
+    ["少し / たくさん", "すこし / たくさん", "스코시 / 탁상", "조금 / 많이"]
+  ]],
+  ["식당", [
+    ["二人です", "ふたりです", "후타리데스", "두 명이에요"],
+    ["予約しています", "よやくしています", "요야쿠 시테이마스", "예약했어요"],
+    ["メニューをください", "", "메뉴오 쿠다사이", "메뉴판 주세요"],
+    ["おすすめは何ですか", "おすすめはなんですか", "오스스메와 난데스카", "추천이 뭐예요"],
+    ["これをください", "", "코레오 쿠다사이", "이거 주세요"],
+    ["同じものをください", "おなじものをください", "오나지 모노오 쿠다사이", "같은 걸로 주세요"],
+    ["お水をください", "おみずをください", "오미즈오 쿠다사이", "물 주세요"],
+    ["生ビール", "なまビール", "나마비루", "생맥주"],
+    ["お茶", "おちゃ", "오챠", "차"],
+    ["辛い / 甘い", "からい / あまい", "카라이 / 아마이", "매워요 / 달아요"],
+    ["お会計お願いします", "おかいけいおねがいします", "오카이케 오네가이시마스", "계산해 주세요"],
+    ["持ち帰りできますか", "もちかえりできますか", "모치카에리 데키마스카", "포장 되나요"]
+  ]],
+  ["스시집", [
+    ["おまかせ", "", "오마카세", "주방장에게 맡기는 코스"],
+    ["握り", "にぎり", "니기리", "쥠초밥"],
+    ["まぐろ", "", "마구로", "참치"],
+    ["中トロ / 大トロ", "ちゅうトロ / おおトロ", "츄토로 / 오토로", "참치 중뱃살 / 대뱃살"],
+    ["いか / たこ", "", "이카 / 타코", "오징어 / 문어"],
+    ["えび", "", "에비", "새우"],
+    ["うに", "", "우니", "성게알"],
+    ["いくら", "", "이쿠라", "연어알"],
+    ["あなご", "", "아나고", "붕장어"],
+    ["あじ / さば", "", "아지 / 사바", "전갱이 / 고등어"],
+    ["たい / ひらめ", "", "타이 / 히라메", "도미 / 광어"],
+    ["玉子", "たまご", "타마고", "계란말이"],
+    ["ガリ", "", "가리", "초생강"],
+    ["あがり", "", "아가리", "초밥집에서 내는 차"],
+    ["醤油", "しょうゆ", "쇼유", "간장"],
+    ["わさび抜き", "わさびぬき", "와사비누키", "와사비 빼고"],
+    ["とてもおいしかったです", "", "토테모 오이시캇타데스", "정말 맛있었어요"]
+  ]],
+  ["온천과 료칸", [
+    ["温泉", "おんせん", "온센", "온천"],
+    ["露天風呂", "ろてんぶろ", "로텐부로", "노천탕"],
+    ["男湯 / 女湯", "おとこゆ / おんなゆ", "오토코유 / 온나유", "남탕 / 여탕"],
+    ["貸切風呂", "かしきりぶろ", "카시키리부로", "전세탕 (가족탕)"],
+    ["脱衣所", "だついじょ", "다츠이죠", "탈의실"],
+    ["浴衣", "ゆかた", "유카타", "유카타"],
+    ["夕食 / 朝食", "ゆうしょく / ちょうしょく", "유쇼쿠 / 쵸쇼쿠", "저녁 식사 / 아침 식사"],
+    ["布団", "ふとん", "후통", "이불"],
+    ["お風呂は何時まで入れますか", "おふろはなんじまではいれますか", "오후로와 난지마데 하이레마스카", "목욕은 몇 시까지 할 수 있나요"],
+    ["チェックイン / チェックアウト", "", "첵쿠인 / 첵쿠아우토", "체크인 / 체크아웃"],
+    ["お世話になりました", "おせわになりました", "오세와니 나리마시타", "신세 많이 졌습니다 (떠날 때 인사)"],
+    ["地獄蒸し", "じごくむし", "지고쿠무시", "지옥찜 (온천 증기로 찐 요리)"]
+  ]],
+  ["쇼핑", [
+    ["これは何ですか", "これはなんですか", "코레와 난데스카", "이건 뭐예요"],
+    ["見ているだけです", "みているだけです", "미테이루 다케데스", "그냥 보는 거예요"],
+    ["試着してもいいですか", "しちゃくしてもいいですか", "시차쿠 시테모 이이데스카", "입어 봐도 되나요"],
+    ["大きい / 小さい", "おおきい / ちいさい", "오키이 / 치이사이", "커요 / 작아요"],
+    ["高い / 安い", "たかい / やすい", "타카이 / 야스이", "비싸요 / 싸요"],
+    ["他の色はありますか", "ほかのいろはありますか", "호카노 이로와 아리마스카", "다른 색 있나요"],
+    ["免税できますか", "めんぜいできますか", "멘제 데키마스카", "면세 되나요"],
+    ["袋をください", "ふくろをください", "후쿠로오 쿠다사이", "봉투 주세요"],
+    ["プレゼント用です", "プレゼントようです", "프레젠토요데스", "선물용이에요"],
+    ["カードでお願いします", "", "카도데 오네가이시마스", "카드로 할게요"],
+    ["現金", "げんきん", "겡킹", "현금"]
+  ]],
+  ["길과 교통", [
+    ["駅 / バス停", "えき / バスてい", "에키 / 바스테이", "역 / 버스 정류장"],
+    ["どこですか", "", "도코데스카", "어디예요"],
+    ["右 / 左 / まっすぐ", "みぎ / ひだり / まっすぐ", "미기 / 히다리 / 맛스구", "오른쪽 / 왼쪽 / 직진"],
+    ["近い / 遠い", "ちかい / とおい", "치카이 / 토오이", "가까워요 / 멀어요"],
+    ["歩いて行けますか", "あるいていけますか", "아루이테 이케마스카", "걸어서 갈 수 있나요"],
+    ["切符", "きっぷ", "킷푸", "승차권"],
+    ["指定席 / 自由席", "していせき / じゆうせき", "시테이세키 / 지유세키", "지정석 / 자유석"],
+    ["何番線ですか", "なんばんせんですか", "난반센데스카", "몇 번 승강장이에요"],
+    ["次の駅", "つぎのえき", "츠기노 에키", "다음 역"],
+    ["乗り換え", "のりかえ", "노리카에", "환승"],
+    ["タクシー乗り場", "タクシーのりば", "타쿠시 노리바", "택시 승강장"],
+    ["ここで止めてください", "ここでとめてください", "코코데 토메테 쿠다사이", "여기서 세워 주세요"]
+  ]],
+  ["표지판 읽기", [
+    ["入口 / 出口", "いりぐち / でぐち", "이리구치 / 데구치", "입구 / 출구"],
+    ["営業中", "えいぎょうちゅう", "에이교츄", "영업 중"],
+    ["準備中", "じゅんびちゅう", "쥰비츄", "준비 중 (아직 안 열었음)"],
+    ["本日休業", "ほんじつきゅうぎょう", "혼지츠 큐교", "오늘 휴무"],
+    ["満席", "まんせき", "만세키", "만석"],
+    ["売り切れ", "うりきれ", "우리키레", "품절"],
+    ["税込 / 税抜", "ぜいこみ / ぜいぬき", "제이코미 / 제이누키", "세금 포함 / 세금 별도"],
+    ["お手洗い", "おてあらい", "오테아라이", "화장실"],
+    ["禁煙", "きんえん", "킹엔", "금연"],
+    ["押す / 引く", "おす / ひく", "오스 / 히쿠", "미세요 / 당기세요"],
+    ["非常口", "ひじょうぐち", "히죠구치", "비상구"],
+    ["立入禁止", "たちいりきんし", "타치이리 킨시", "출입 금지"],
+    ["無料 / 有料", "むりょう / ゆうりょう", "무료 / 유료", "무료 / 유료"]
+  ]]
+];
+
+const st = { topic: -1, koFirst: false, cur: null, flipped: false, lv: {} };
+try { st.lv = JSON.parse(localStorage.getItem("studyLv")) || {}; } catch (e) {}
+try { st.koFirst = localStorage.getItem("studyKoFirst") === "1"; } catch (e) {}
+const stPool = () => (st.topic < 0 ? DECK.flatMap(t => t[1]) : DECK[st.topic][1]);
+const stLv = c => st.lv[c[0]] || 0;
+
+function stPick() {  // 덜 익힌 카드가 더 자주 나온다. 방금 본 카드는 바로 다시 나오지 않는다.
+  const pool = stPool().filter(c => c !== st.cur), w = pool.map(c => [8, 4, 2, 0.5][stLv(c)]);
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r <= 0) return pool[i]; }
+  return pool[pool.length - 1];
+}
+
+function stDraw() {
+  const c = st.cur, [ja, kana, say, ko] = c, f = st.flipped;
+  const front = st.koFirst ? ko : ja;
+  $("stFront").textContent = front; $("stFront").className = front.length > 12 ? "long" : "";
+  $("stKana").textContent = st.koFirst ? "" : (f ? kana : "");
+  $("stBack").style.display = f ? "" : "none";
+  $("stBack").children[0].textContent = st.koFirst ? ja : ko;
+  $("stBack").children[1].textContent = st.koFirst ? [kana, say].filter(Boolean).join(" · ") : say;
+  $("stHint").style.display = f ? "none" : "";
+  $("stDir").textContent = st.koFirst ? "한국어 먼저" : "일본어 먼저";
+  const pool = stPool(), done = pool.filter(c => stLv(c) >= 3).length;
+  $("stCount").textContent = `익힌 카드 ${done} / ${pool.length}`;
+  [...$("stTopics").children].forEach((b, i) => b.setAttribute("aria-pressed", i - 1 === st.topic));
+}
+
+const stSpeak = () => { if (st.cur) speak(st.cur[0].replace(/ \/ /g, "、"), "ja"); };
+function stNext() { st.cur = stPick(); st.flipped = false; stDraw(); if (!st.koFirst) stSpeak(); }
+function stFlip() { if (st.flipped) return; st.flipped = true; stDraw(); if (st.koFirst) stSpeak(); }
+function stMark(known) {
+  if (!st.flipped) return stFlip();  // 답을 보기 전에는 채점하지 않는다
+  st.lv[st.cur[0]] = known ? Math.min(3, stLv(st.cur) + 1) : 0;
+  localStorage.setItem("studyLv", JSON.stringify(st.lv));
+  stNext();
+}
+
+["전체", ...DECK.map(t => t[0])].forEach((name, i) => {
+  const b = document.createElement("button");
+  b.textContent = name;
+  b.onclick = () => { st.topic = i - 1; st.cur = null; stNext(); };
+  $("stTopics").append(b);
+});
+$("stCard").onclick = stFlip;
+$("stSay").onclick = () => { const keep = speakOn; speakOn = true; stSpeak(); speakOn = keep; };
+$("stAgain").onclick = () => stMark(false);
+$("stKnow").onclick = () => stMark(true);
+$("stDir").onclick = () => { st.koFirst = !st.koFirst; localStorage.setItem("studyKoFirst", st.koFirst ? "1" : "0"); stNext(); };
+$("stReset").onclick = e => {
+  const b = e.currentTarget;
+  if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "한 번 더 누르면 기록 삭제"; setTimeout(() => { delete b.dataset.sure; b.textContent = "처음부터"; }, 3000); return; }
+  delete b.dataset.sure; b.textContent = "처음부터";
+  for (const c of stPool()) delete st.lv[c[0]];
+  localStorage.setItem("studyLv", JSON.stringify(st.lv)); stNext();
+};
+$("stOpen").onclick = () => { stopListening(); unlockAudio(); $("st").classList.add("open"); if (!st.cur) stNext(); else stDraw(); };
+$("stClose").onclick = () => { $("st").classList.remove("open"); if (window.speechSynthesis) speechSynthesis.cancel(); };
 
 // ───── 환율 계산기 ─────
 // 1엔이 몇 원인지. 받아 온 값은 폰에 저장해 두어 인터넷이 없을 때도 마지막 환율로 계산한다.

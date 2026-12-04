@@ -1,6 +1,6 @@
 // 페이지를 폰에 저장해 두어 인터넷이 없어도 열리게 한다.
-// 화면은 저장본을 먼저 보여 주고 뒤에서 새 판을 받아 다음에 열 때 반영한다.
-const CACHE = "talk-v1";
+// 페이지와 환율은 새 판을 먼저 받고, 3초 안에 안 오면 저장본을 보여 준다.
+const CACHE = "talk-v2";
 const SHELL = ["./", "index.html", "manifest.json", "icon.png", "rate.json"];
 
 self.addEventListener("install", e => {
@@ -21,9 +21,11 @@ self.addEventListener("fetch", e => {
     const key = url.pathname.endsWith("/") ? "./" : url.pathname.split("/").pop();
     const fresh = fetch(e.request, { cache: "no-store" }).then(r => { if (r.ok) cache.put(key, r.clone()); return r; });
 
-    if (key === "rate.json") {  // 환율은 새 값이 먼저, 안 되면 저장본
-      try { const r = await fresh; if (r.ok) return r; } catch (err) {}
-      return (await cache.match(key)) || Response.error();
+    if (key === "rate.json" || key === "./" || key === "index.html") {
+      const slow = new Promise(res => setTimeout(res, 3000));
+      try { const r = await Promise.race([fresh, slow]); if (r && r.ok) return r; } catch (err) {}
+      e.waitUntil(fresh.catch(() => {}));
+      return (await cache.match(key)) || (await cache.match("./")) || fresh;
     }
     const saved = await cache.match(key);
     if (saved) { e.waitUntil(fresh.catch(() => {})); return saved; }
