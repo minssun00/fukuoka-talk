@@ -270,24 +270,30 @@ for (const [ko, ja] of CHIPS) {
 
 // ───── 환율 계산기 ─────
 // 1엔이 몇 원인지. 받아 온 값은 폰에 저장해 두어 인터넷이 없을 때도 마지막 환율로 계산한다.
-const fx = { rate: null, date: "", digits: "", yenToWon: true, tax: false };
+// 환율은 저장소의 rate.json(하나은행 고시, 한 시간마다 갱신)을 먼저 읽고, 안 되면 공개 환율 API 로 넘어간다.
+const fx = { rate: null, date: "", src: "", digits: "", yenToWon: true, tax: false, at: 0 };
+const stamp = iso => { const d = new Date(iso); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const won = n => Math.round(n).toLocaleString("ko-KR");
 
 async function loadRate() {
-  try { const c = JSON.parse(localStorage.getItem("fxRate")); if (c && c.rate) { fx.rate = c.rate; fx.date = c.date; } } catch (e) {}
+  try { const c = JSON.parse(localStorage.getItem("fxRate")); if (c && c.rate) { fx.rate = c.rate; fx.date = c.date; fx.src = c.src || "시장 기준환율"; } } catch (e) {}
   drawFx();
   try {
-    let rate, date;
+    let rate, date, src = "시장 기준환율";
     try {
+      const d = await (await fetch("rate.json?t=" + Date.now(), { cache: "no-store" })).json();
+      if (!(d.rate > 0) || Date.now() - new Date(d.at) > 4 * 864e5) throw new Error("old");  // 나흘 넘게 안 바뀌었으면 갱신이 멈춘 것
+      rate = d.rate; date = stamp(d.at); src = d.src;
+    } catch (e0) { try {
       const d = await (await fetch("https://api.frankfurter.dev/v1/latest?from=JPY&to=KRW")).json();
       rate = d.rates.KRW; date = d.date;
     } catch (e) {
       const d = await (await fetch("https://open.er-api.com/v6/latest/JPY")).json();
       rate = d.rates.KRW; date = new Date(d.time_last_update_unix * 1000).toISOString().slice(0, 10);
-    }
+    } }
     if (!(rate > 0)) throw new Error("rate");
-    fx.rate = rate; fx.date = date;
-    localStorage.setItem("fxRate", JSON.stringify({ rate, date }));
+    fx.rate = rate; fx.date = date; fx.src = src; fx.stale = false; fx.at = Date.now();
+    localStorage.setItem("fxRate", JSON.stringify({ rate, date, src }));
   } catch (e) { fx.stale = true; }
   drawFx();
 }
@@ -302,7 +308,7 @@ function drawFx() {
   $("fxOut").className = fx.yenToWon ? "ko" : "ja";
   if (!fx.rate) { $("fxOut").textContent = "?"; $("fxNote").textContent = "환율을 가져오지 못했어요. 인터넷에 연결된 곳에서 한 번 열어 두면 그 뒤로는 저장된 환율로 계산해요."; return; }
   $("fxOut").textContent = "≈ " + won(fx.yenToWon ? taxed * fx.rate : n / fx.rate) + unitOut;
-  $("fxNote").textContent = `100엔 = ${won(fx.rate * 100)}원 (${fx.date} 시장 기준환율${fx.stale ? ", 저장해 둔 값" : ""}). 카드와 환전소는 수수료만큼 더 나와요.`;
+  $("fxNote").textContent = `100엔 = ${won(fx.rate * 100)}원 (${fx.src} ${fx.date}${fx.stale ? ", 저장해 둔 값" : ""}). 카드와 환전소는 수수료만큼 더 나와요.`;
 }
 
 for (const k of ["7","8","9","4","5","6","1","2","3","00","0","⌫"]) {
@@ -318,9 +324,11 @@ for (const k of ["7","8","9","4","5","6","1","2","3","00","0","⌫"]) {
 $("fxSwap").onclick = () => { fx.yenToWon = !fx.yenToWon; drawFx(); };
 $("fxTax").onclick = () => { fx.tax = !fx.tax; drawFx(); };
 $("fxClear").onclick = () => { fx.digits = ""; drawFx(); };
-$("fxOpen").onclick = () => { stopListening(); $("fx").classList.add("open"); if (!fx.rate || fx.stale) { fx.stale = false; loadRate(); } };
+$("fxOpen").onclick = () => { stopListening(); $("fx").classList.add("open"); if (Date.now() - fx.at > 10 * 60e3) loadRate(); };
 $("fxClose").onclick = () => $("fx").classList.remove("open");
 loadRate();
+// 홈 화면 앱은 며칠씩 켜진 채로 남는다. 다시 화면에 올라올 때 10분이 지났으면 환율을 새로 받는다.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - fx.at > 10 * 60e3) loadRate(); });
 
 if (!SR) {
   $("btnKo").disabled = $("btnJa").disabled = true;

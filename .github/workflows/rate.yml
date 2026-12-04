@@ -1,0 +1,20 @@
+name: 환율 갱신
+on:
+  schedule:
+    # KST 06:43 부터 21:43 까지 한 시간마다. 정각은 Actions 큐가 몰려 늦어지므로 43분에 건다.
+    - cron: "43 21-23,0-12 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: rate
+jobs:
+  rate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 update_rate.py
+      - run: |
+          git config user.name "rate-bot"
+          git config user.email "rate-bot@users.noreply.github.com"
+          git add rate.json
+          git diff --cached --quiet || (git commit -q -m "환율 갱신" && git push -q)
