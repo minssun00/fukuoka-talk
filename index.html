@@ -312,9 +312,8 @@ async function run(text, from) {
 function stopListening() { if (rec) { try { rec.stop(); } catch (e) {} } }
 
 function listen(lang) {
-  unlockAudio();
   if (active) { const same = active === lang; stopListening(); if (same) return; }
-  if (!SR) return;
+  if (!SR) return noSpeech();
   seq++;
   const r = new SR();
   let heard = "", failed = "";
@@ -328,16 +327,19 @@ function listen(lang) {
     $("btnKo").classList.remove("on"); $("btnJa").classList.remove("on");
     if (rec === r) { rec = null; active = null; }
     if (heard.trim()) return run(heard, lang);
-    const why = failed === "not-allowed" || failed === "service-not-allowed"
-      ? "마이크 권한이 꺼져 있어요. 브라우저 설정에서 마이크를 허용해 주세요."
+    const why = failed === "not-allowed"
+      ? "마이크 권한이 꺼져 있어요. 주소창 왼쪽의 ぁあ(또는 AA) 단추 → 웹 사이트 설정 → 마이크를 허용으로 바꿔 주세요."
+      : failed === "service-not-allowed"
+      ? "아이폰의 받아쓰기가 꺼져 있어요. 설정 → 일반 → 키보드 → 받아쓰기 활성화를 켜 주세요. 설정 → Siri 에서 Siri 도 켜져 있어야 해요."
       : failed === "network" ? "음성 인식에 인터넷이 필요해요. 연결을 확인해 주세요."
+      : failed === "language-not-supported" ? "이 폰에 그 언어의 받아쓰기가 없어요. 설정 → 일반 → 키보드 → 받아쓰기 언어에서 한국어와 일본어를 추가해 주세요."
       : "아무 말도 못 들었어요. 다시 눌러 주세요.";
-    show({ who: "", cls: "", main: why, dim: true, small: true });
+    show({ who: "", cls: "", main: why, heard: failed ? "오류 이름 " + failed : "", dim: true, small: true });
   };
   rec = r; active = lang;
   $(lang === "ko" ? "btnKo" : "btnJa").classList.add("on");
   show({ who: lang === "ko" ? "듣는 중 (한국어)" : "듣는 중 (日本語)", cls: lang, main: "말씀하세요", dim: true, small: true });
-  try { r.start(); } catch (e) { r.onend(); }
+  try { r.start(); } catch (e) { failed = failed || "start " + e.name; r.onend(); }
 }
 
 $("btnKo").onclick = () => listen("ko");
@@ -967,9 +969,21 @@ loadRate();
 // 홈 화면 앱은 며칠씩 켜진 채로 남는다. 다시 화면에 올라올 때 10분이 지났으면 환율을 새로 받는다.
 document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - fx.at > 10 * 60e3) loadRate(); });
 
+function noSpeech() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  show({ who: "", cls: "", dim: true, small: true,
+    main: ios ? "지금 사파리가 아닌 곳에서 열려 있어서 마이크를 쓸 수 없어요. 아래 단추로 주소를 복사한 뒤 사파리 앱을 열어 붙여 넣어 주세요."
+              : "이 브라우저는 음성 인식을 못 해요. 아이폰은 사파리, 안드로이드는 크롬으로 열어 주세요.",
+    heard: "글로 쓰기, 카드, 공부, 환율은 지금도 돼요." });
+  const b = $("again"); b.style.display = "inline-block"; b.textContent = "주소 복사";
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(location.origin + location.pathname); b.textContent = "복사했어요. 사파리에 붙여 넣으세요"; }
+    catch (e) { $("heard").textContent = location.origin + location.pathname; }
+  };
+}
 if (!SR) {
-  $("btnKo").disabled = $("btnJa").disabled = true;
-  show({ who: "", cls: "", main: "이 브라우저는 음성 인식을 못 해요. 아이폰은 사파리, 안드로이드는 크롬으로 열어 주세요. 글로 쓰기와 자주 쓰는 말은 지금도 돼요.", dim: true, small: true });
+  $("btnKo").style.opacity = $("btnJa").style.opacity = ".45";
+  noSpeech();
 }
 </script>
 </body>
